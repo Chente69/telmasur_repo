@@ -1,0 +1,1388 @@
+openapi: 3.1.0
+
+info:
+  title: API de autenticación y administración de usuarios
+  version: 1.0.0
+  description: |
+    Contrato normativo de la API del proyecto `001-autenticacion-usuarios`.
+
+    **Convenciones**
+
+    - Rutas y campos en español, en `snake_case`, tal como están en la base.
+    - Fechas en ISO 8601 UTC (`2026-12-02T14:05:00Z`).
+    - Errores en `application/problem+json` (RFC 9457), con `type`, `title`,
+      `status`, `detail` e `instance`. Las violaciones de validación añaden
+      `errores`.
+    - El token de acceso viaja en `Authorization: Bearer` y el cliente lo
+      mantiene en memoria; nunca se devuelve en cookie.
+    - El token de renovación viaja en la cookie `renovacion` (`HttpOnly`,
+      `Secure`, `SameSite=Strict`, `Path=/api/v1/autenticacion`).
+    - El token CSRF viaja en la cookie legible `csrf_token`, con `Path=/` y, en
+      producción, `Domain` del dominio registrable, para que la SPA pueda
+      leerla desde su subdominio. Se reenvía en la cabecera `X-CSRF-Token`.
+      Renovar y cerrar sesión exigen además un `Origin` permitido.
+    - Un cuerpo que no sea JSON válido produce 400 con `problem+json`; el resto
+      de entradas inválidas produce 422 con la lista `errores`.
+    - CORS limitado al origen de la SPA, que vive en un subdominio del mismo
+      dominio registrable que la API (PA-03 = A). Se admiten credenciales y el
+      CSRF solo se exige en renovar y cerrar sesión.
+
+    **Referencias**
+
+    - Comportamiento: `specs/001-autenticacion-usuarios/spec.md` v1.2.1.
+    - Esquema: `specs/001-autenticacion-usuarios/modelo-datos.md` v1.1.0.
+    - Decisiones: `specs/001-autenticacion-usuarios/clarify.md` v1.1.0.
+
+    - Identidad del token (PA-11 = A): `iss` es la URL pública de la API
+      (`JWT_EMISOR`), `aud` es `adminusuarios`, y la clave EdDSA lleva `kid`
+      para permitir el solapamiento durante la rotación.
+  license:
+    name: Uso interno
+
+servers:
+  - url: http://localhost:3000
+    description: Desarrollo local. Las rutas ya incluyen el prefijo `/api/v1`; salud queda fuera de él.
+
+tags:
+  - name: Salud
+    description: Comprobaciones de proceso y de base de datos; públicas.
+  - name: Autenticación
+    description: Inicio, renovación y cierre de sesión.
+  - name: Perfil
+    description: Datos del usuario autenticado y cambio de su contraseña.
+  - name: Restablecimiento
+    description: Recuperación de contraseña por correo; públicas.
+  - name: Usuarios
+    description: Gestión de cuentas y de sus roles. Solo `ADMIN`.
+  - name: Roles
+    description: Catálogo de roles. Solo `ADMIN`.
+
+paths:
+
+  # ---------------------------------------------------------------------------
+  # Salud
+  # ---------------------------------------------------------------------------
+
+  /health/live:
+    get:
+      tags: [Salud]
+      operationId: estadoVivo
+      summary: Comprueba que el proceso está vivo
+      description: Responde mientras el proceso atienda peticiones. No consulta la base.
+      security: []
+      responses:
+        '200':
+          description: Proceso vivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoVivo'
+
+  /health/ready:
+    get:
+      tags: [Salud]
+      operationId: estadoListo
+      summary: Comprueba que la base de datos responde
+      description: |
+        Responde 200 solo si la conexión con PostgreSQL funciona. Cualquier
+        fallo se traduce en 503, sin detalles internos.
+      security: []
+      responses:
+        '200':
+          description: Servicio listo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoListo'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+
+  # ---------------------------------------------------------------------------
+  # Autenticación
+  # ---------------------------------------------------------------------------
+
+  /api/v1/autenticacion/iniciar-sesion:
+    post:
+      tags: [Autenticación]
+      operationId: iniciarSesion
+      summary: Inicia sesión con correo y contraseña
+      description: |
+        Devuelve un token de acceso y deja las cookies `renovacion` y
+        `csrf_token`.
+
+        La respuesta 401 es **idéntica** en los cuatro casos: correo
+        inexistente, contraseña incorrecta, cuenta inactiva y cuenta bloqueada.
+        No se revela cuál ocurrió, ni siquiera al titular de la cuenta.
+
+        Tras tres fallos consecutivos la cuenta queda bloqueada 15 minutos; el
+        bloqueo no cambia la respuesta. Un inicio correcto reinicia el contador
+        y borra el bloqueo.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credenciales'
+      responses:
+        '200':
+          description: Sesión iniciada. Se emiten token de acceso y ambas cookies.
+          headers:
+            Set-Cookie:
+              description: |
+                `renovacion=<opaco>; HttpOnly; Secure; SameSite=Strict;
+                Path=/api/v1/autenticacion; Max-Age=604800` y
+                `csrf_token=<opaco>; Secure; SameSite=Strict; Path=/;
+                Max-Age=604800` más `Domain` del dominio registrable cuando
+                esté configurado. La cookie CSRF no lleva `HttpOnly` porque la
+                SPA debe poder leerla.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionIniciada'
+        '401':
+          $ref: '#/components/responses/CredencialesInvalidas'
+        '422':
+          $ref: '#/components/responses/Validacion'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+
+  /api/v1/autenticacion/renovar:
+    post:
+      tags: [Autenticación]
+      operationId: renovarSesion
+      summary: Renueva el token de acceso
+      description: |
+        Rota el token de renovación: el presentado queda consumido y se emite
+        uno nuevo en la cookie. Exige `Origin` permitido y `X-CSRF-Token`
+        coincidente con la cookie `csrf_token`.
+
+        Si el token presentado ya se había consumido, se revoca la familia
+        completa y se responde 401 con el mismo esquema de problema que
+        cualquier otro fallo: no se distingue reutilización de caducidad.
+      security:
+        - cookieRenovacion: []
+      parameters:
+        - $ref: '#/components/parameters/CabeceraCsrf'
+      responses:
+        '200':
+          description: Token de acceso renovado y cookie rotada.
+          headers:
+            Set-Cookie:
+              description: Nueva cookie `renovacion`; la anterior deja de servir.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenAcceso'
+        '401':
+          description: |-
+            Token ausente, caducado o reutilizado. En los tres casos la cookie
+            `renovacion` se envía expirada y el cuerpo es el problema genérico:
+            no se distingue el motivo.
+          headers:
+            Set-Cookie:
+              description: Cookie `renovacion` expirada (`Max-Age=0`).
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+              example:
+                type: https://telmasur.example/problemas/no-autenticado
+                title: No autenticado
+                status: 401
+                detail: La sesión no es válida o ha expirado.
+                instance: /api/v1/autenticacion/renovar
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
+  /api/v1/autenticacion/cerrar-sesion:
+    post:
+      tags: [Autenticación]
+      operationId: cerrarSesion
+      summary: Cierra la sesión actual
+      description: |
+        Revoca la familia de tokens de la cookie presentada y expira ambas
+        cookies. Responde 204 aunque la cookie ya no fuera válida: cerrar sesión
+        es idempotente.
+
+        Solo afecta a esta sesión. Las demás sesiones del mismo usuario siguen
+        abiertas, y el token de acceso ya emitido continúa siendo válido hasta
+        su expiración natural (25 minutos como máximo).
+      security:
+        - cookieRenovacion: []
+      parameters:
+        - $ref: '#/components/parameters/CabeceraCsrf'
+      responses:
+        '204':
+          description: Sesión cerrada o ya cerrada.
+          headers:
+            Set-Cookie:
+              description: Ambas cookies se envían expiradas (`Max-Age=0`).
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
+  # ---------------------------------------------------------------------------
+  # Perfil
+  # ---------------------------------------------------------------------------
+
+  /api/v1/autenticacion/perfil:
+    get:
+      tags: [Perfil]
+      operationId: consultarPerfil
+      summary: Consulta los datos del usuario autenticado
+      description: |
+        Devuelve el perfil propio con sus roles y la marca de cambio
+        obligatorio. Está permitido incluso con cambio obligatorio pendiente.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Perfil del usuario del token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+
+  /api/v1/autenticacion/cambiar-contrasena:
+    post:
+      tags: [Perfil]
+      operationId: cambiarContrasena
+      summary: Cambia la contraseña propia
+      description: |
+        Exige la contraseña actual y una nueva que cumpla la política. También
+        sirve para salir del cambio obligatorio.
+
+        Al terminar: se revocan las demás familias de tokens del usuario, se
+        invalidan los restablecimientos pendientes y se devuelve un token de
+        acceso nuevo con la marca de cambio obligatorio ya apagada. La sesión
+        que hace la petición sigue viva.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioContrasena'
+      responses:
+        '200':
+          description: Contraseña cambiada; token de acceso nuevo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenAcceso'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '422':
+          $ref: '#/components/responses/Validacion'
+
+  # ---------------------------------------------------------------------------
+  # Restablecimiento
+  # ---------------------------------------------------------------------------
+
+  /api/v1/autenticacion/solicitar-restablecimiento:
+    post:
+      tags: [Restablecimiento]
+      operationId: solicitarRestablecimiento
+      summary: Solicita un enlace de restablecimiento
+      description: |
+        Responde **202 siempre**, exista o no la cuenta y exista o no el envío
+        de correo. Si la cuenta existe y está activa, se envía un enlace con un
+        token de un solo uso válido 45 minutos; pedir uno nuevo invalida los
+        pendientes.
+
+        La respuesta tarda un mínimo constante para no delatar por tiempo si la
+        cuenta existe.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitudRestablecimiento'
+      responses:
+        '202':
+          description: Solicitud aceptada; el resultado real no se revela.
+        '422':
+          $ref: '#/components/responses/Validacion'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+
+  /api/v1/autenticacion/restablecer-contrasena:
+    post:
+      tags: [Restablecimiento]
+      operationId: restablecerContrasena
+      summary: Define una contraseña nueva con el token del correo
+      description: |
+        Consume el token y fija la contraseña. Revoca todas las sesiones del
+        usuario e invalida los demás tokens de restablecimiento pendientes.
+
+        Un token expirado, ya usado o inexistente produce el mismo 400 genérico:
+        el motivo no se distingue.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Restablecimiento'
+      responses:
+        '204':
+          description: Contraseña restablecida; todas las sesiones quedan revocadas.
+        '400':
+          $ref: '#/components/responses/TokenInvalido'
+        '422':
+          $ref: '#/components/responses/Validacion'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+
+  # ---------------------------------------------------------------------------
+  # Usuarios
+  # ---------------------------------------------------------------------------
+
+  /api/v1/usuarios:
+    get:
+      tags: [Usuarios]
+      operationId: listarUsuarios
+      summary: Lista usuarios con paginación y filtros
+      description: |
+        Orden estable por correo ascendente. `por_pagina` admite de 1 a 100 y
+        por defecto es 20; `pagina` empieza en 1. Los filtros de texto buscan en
+        los campos de nombre y en el correo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Pagina'
+        - $ref: '#/components/parameters/PorPagina'
+        - $ref: '#/components/parameters/Texto'
+        - $ref: '#/components/parameters/Estado'
+        - $ref: '#/components/parameters/Rol'
+      responses:
+        '200':
+          description: Página de usuarios.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaUsuarios'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/Validacion'
+    post:
+      tags: [Usuarios]
+      operationId: crearUsuario
+      summary: Crea un usuario
+      description: |
+        El usuario nace activo, con cambio obligatorio y sin sesiones. Las
+        asignaciones de rol son atómicas: si un rol no existe, no se crea nada
+        y se responde 404.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AltaUsuario'
+      responses:
+        '201':
+          description: Usuario creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/Validacion'
+
+  /api/v1/usuarios/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdUsuario'
+    get:
+      tags: [Usuarios]
+      operationId: consultarUsuario
+      summary: Consulta un usuario por identificador
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Usuario con sus roles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+    put:
+      tags: [Usuarios]
+      operationId: editarUsuario
+      summary: Reemplaza los datos editables de un usuario
+      description: |
+        Reemplazo completo: se envían los seis campos. `segundo_nombre` y
+        `segundo_apellido` admiten `null`. Los roles no se tocan aquí.
+
+        Desactivar revoca las sesiones y los tokens de restablecimiento del
+        usuario. No puede desactivarse ni quedarse sin administrador activo.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EdicionUsuario'
+      responses:
+        '200':
+          description: Usuario actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/Validacion'
+    delete:
+      tags: [Usuarios]
+      operationId: eliminarUsuario
+      summary: Elimina físicamente un usuario
+      description: |
+        Borra en una sola transacción sus asignaciones de rol y todos sus
+        tokens. No puede eliminar su propia cuenta ni al último administrador
+        activo.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Usuario eliminado.
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+
+  /api/v1/usuarios/{id}/roles:
+    parameters:
+      - $ref: '#/components/parameters/IdUsuario'
+    put:
+      tags: [Usuarios]
+      operationId: reemplazarRoles
+      summary: Reemplaza el conjunto de roles de un usuario
+      description: |
+        Sustituye la asignación completa. Una lista vacía deja al usuario sin
+        roles. Si algún identificador no corresponde a un rol existente,
+        responde 404 y no cambia ninguna asignación. Se respeta la protección
+        del último administrador activo.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AsignacionRoles'
+      responses:
+        '200':
+          description: Roles reemplazados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/Validacion'
+
+  /api/v1/usuarios/{id}/roles/{rol_id}:
+    parameters:
+      - $ref: '#/components/parameters/IdUsuario'
+      - $ref: '#/components/parameters/IdRolAsignado'
+    post:
+      tags: [Usuarios]
+      operationId: agregarRol
+      summary: Añade un rol a un usuario
+      description: 'Idempotente: si ya lo tenía, responde 204 sin cambio.'
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Rol asignado o ya presente.
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+    delete:
+      tags: [Usuarios]
+      operationId: quitarRol
+      summary: Quita un rol a un usuario
+      description: |
+        Idempotente si la asignación no existía. Responde 409 si quitarlo
+        dejaría al último administrador activo sin rol `ADMIN`.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Rol quitado o ya ausente.
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+
+  /api/v1/usuarios/{id}/restablecer-contrasena:
+    parameters:
+      - $ref: '#/components/parameters/IdUsuario'
+    post:
+      tags: [Usuarios]
+      operationId: restablecerContrasenaAdministrador
+      summary: Asigna una contraseña temporal a otro usuario
+      description: |
+        El usuario queda con cambio obligatorio y todas sus sesiones abiertas se
+        revocan. La contraseña no se envía por correo ni se devuelve.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContrasenaTemporal'
+      responses:
+        '204':
+          description: Contraseña temporal asignada; sesiones revocadas.
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/Validacion'
+
+  # ---------------------------------------------------------------------------
+  # Roles
+  # ---------------------------------------------------------------------------
+
+  /api/v1/roles:
+    get:
+      tags: [Roles]
+      operationId: listarRoles
+      summary: Lista el catálogo de roles
+      description: Orden por nombre ascendente. El catálogo es corto y no se pagina.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Todos los roles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaRoles'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+    post:
+      tags: [Roles]
+      operationId: crearRol
+      summary: Crea un rol
+      description: |
+        El nombre se normaliza a mayúsculas y es único sin distinguir
+        mayúsculas: `gestor` y `GESTOR` producen el mismo rol y el segundo
+        intento devuelve 409.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AltaRol'
+      responses:
+        '201':
+          description: Rol creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rol'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/Validacion'
+
+  /api/v1/roles/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdRol'
+    get:
+      tags: [Roles]
+      operationId: consultarRol
+      summary: Consulta un rol
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Rol solicitado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rol'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+    put:
+      tags: [Roles]
+      operationId: editarRol
+      summary: Reemplaza nombre y descripción de un rol
+      description: |
+        El nombre se normaliza a mayúsculas. El rol `ADMIN` no puede cambiar de
+        nombre: el intento devuelve 409. El resto de roles sí puede renombrarse,
+        con la misma unicidad que al crearlos.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EdicionRol'
+      responses:
+        '200':
+          description: Rol actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rol'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/Validacion'
+    delete:
+      tags: [Roles]
+      operationId: eliminarRol
+      summary: Elimina un rol sin usuarios asignados
+      description: |
+        Si algún usuario tiene el rol, responde 409 y no cambia nada. La base lo
+        garantiza con una clave foránea `RESTRICT`.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Rol eliminado.
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+
+# =============================================================================
+# Componentes
+# =============================================================================
+
+components:
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |-
+        Token de acceso EdDSA de 25 minutos, en `Authorization`. El
+        verificador exige `iss` igual a `JWT_EMISOR`, `aud` igual a
+        `adminusuarios` y un `kid` conocido.
+    cookieRenovacion:
+      type: apiKey
+      in: cookie
+      name: renovacion
+      description: Token opaco de un solo uso, `HttpOnly` y `SameSite=Strict`.
+
+  parameters:
+
+    CabeceraCsrf:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Valor de la cookie `csrf_token`; si falta o no coincide, 403.
+      schema:
+        type: string
+
+    Pagina:
+      name: pagina
+      in: query
+      required: false
+      description: Página solicitada, desde 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    PorPagina:
+      name: por_pagina
+      in: query
+      required: false
+      description: Elementos por página, de 1 a 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+    Texto:
+      name: texto
+      in: query
+      required: false
+      description: Busca en correo, primer nombre, segundo nombre y apellidos.
+      schema:
+        type: string
+        maxLength: 100
+
+    Estado:
+      name: estado
+      in: query
+      required: false
+      description: Filtra por estado de la cuenta.
+      schema:
+        type: string
+        enum: [activo, inactivo]
+
+    Rol:
+      name: rol
+      in: query
+      required: false
+      description: Filtra por nombre de rol, sin distinguir mayúsculas.
+      schema:
+        type: string
+        maxLength: 30
+
+    IdUsuario:
+      name: id
+      in: path
+      required: true
+      description: Identificador del usuario.
+      schema:
+        type: integer
+        minimum: 1
+
+    IdRol:
+      name: id
+      in: path
+      required: true
+      description: Identificador del rol.
+      schema:
+        type: integer
+        minimum: 1
+
+    IdRolAsignado:
+      name: rol_id
+      in: path
+      required: true
+      description: Identificador del rol que se asigna o se quita.
+      schema:
+        type: integer
+        minimum: 1
+
+  schemas:
+
+    # --- Salud ---------------------------------------------------------------
+
+    EstadoVivo:
+      type: object
+      required: [estado]
+      properties:
+        estado:
+          type: string
+          example: vivo
+
+    EstadoListo:
+      type: object
+      required: [estado, base_datos]
+      properties:
+        estado:
+          type: string
+          example: listo
+        base_datos:
+          type: string
+          example: ok
+
+    # --- Errores -------------------------------------------------------------
+
+    Problema:
+      type: object
+      description: Cuerpo de error según RFC 9457.
+      required: [type, title, status, detail, instance]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://telmasur.example/problemas/credenciales-invalidas
+        title:
+          type: string
+          example: Credenciales inválidas
+        status:
+          type: integer
+          example: 401
+        detail:
+          type: string
+          example: El correo o la contraseña no son correctos.
+        instance:
+          type: string
+          format: uri-reference
+          example: /api/v1/autenticacion/iniciar-sesion
+
+    ProblemaValidacion:
+      allOf:
+        - $ref: '#/components/schemas/Problema'
+        - type: object
+          required: [errores]
+          properties:
+            errores:
+              type: array
+              description: Un elemento por criterio incumplido.
+              items:
+                $ref: '#/components/schemas/ErrorCampo'
+
+    ErrorCampo:
+      type: object
+      required: [campo, motivo]
+      properties:
+        campo:
+          type: string
+          example: contrasena_nueva
+        motivo:
+          type: string
+          example: Debe incluir al menos una mayúscula.
+
+    # --- Autenticación -------------------------------------------------------
+
+    Credenciales:
+      type: object
+      required: [correo, contrasena]
+      properties:
+        correo:
+          type: string
+          format: email
+          maxLength: 254
+          example: ana@telmasur.example
+        contrasena:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 120
+          example: Clave-Segura-2026
+
+    SesionIniciada:
+      type: object
+      required: [token_acceso, tipo_token, expira_en, csrf_token, usuario]
+      properties:
+        token_acceso:
+          type: string
+          description: JWT EdDSA que el cliente guarda en memoria.
+        tipo_token:
+          type: string
+          enum: [Bearer]
+        expira_en:
+          type: string
+          format: date-time
+          description: Expiración del token de acceso, 25 minutos tras su emisión.
+        csrf_token:
+          type: string
+          description: Mismo valor que la cookie `csrf_token`, para el doble envío.
+        usuario:
+          $ref: '#/components/schemas/Usuario'
+
+    TokenAcceso:
+      type: object
+      required: [token_acceso, tipo_token, expira_en]
+      properties:
+        token_acceso:
+          type: string
+        tipo_token:
+          type: string
+          enum: [Bearer]
+        expira_en:
+          type: string
+          format: date-time
+
+    CambioContrasena:
+      type: object
+      required: [contrasena_actual, contrasena_nueva]
+      properties:
+        contrasena_actual:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 120
+        contrasena_nueva:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 120
+          description: Distinta de la actual y conforme a la política.
+
+    SolicitudRestablecimiento:
+      type: object
+      required: [correo]
+      properties:
+        correo:
+          type: string
+          format: email
+          maxLength: 254
+
+    Restablecimiento:
+      type: object
+      required: [token, contrasena_nueva]
+      properties:
+        token:
+          type: string
+          description: Valor en claro recibido por correo; se consume en esta llamada.
+        contrasena_nueva:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 120
+
+    # --- Usuarios ------------------------------------------------------------
+
+    Usuario:
+      type: object
+      required:
+        - id
+        - correo
+        - primer_nombre
+        - primer_apellido
+        - esta_activo
+        - debe_cambiar_contrasena
+        - roles
+        - creado_en
+        - actualizado_en
+      properties:
+        id:
+          type: integer
+          example: 1
+        correo:
+          type: string
+          format: email
+          maxLength: 254
+          example: ana@telmasur.example
+        primer_nombre:
+          type: string
+          maxLength: 20
+          example: Ana
+        segundo_nombre:
+          type: [string, 'null']
+          maxLength: 20
+          example: María
+        primer_apellido:
+          type: string
+          maxLength: 20
+          example: Pérez
+        segundo_apellido:
+          type: [string, 'null']
+          maxLength: 20
+          example: Gómez
+        esta_activo:
+          type: boolean
+          example: true
+        debe_cambiar_contrasena:
+          type: boolean
+          description: Si es `true`, el usuario solo puede operar sobre su perfil y su contraseña.
+          example: false
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RolRef'
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+      description: |
+        Nunca incluye la contraseña, su hash, los intentos fallidos ni el
+        bloqueo. Esos datos no se exponen ni siquiera al `ADMIN`.
+
+    AltaUsuario:
+      type: object
+      required:
+        - correo
+        - primer_nombre
+        - primer_apellido
+        - contrasena_temporal
+        - roles
+      properties:
+        correo:
+          type: string
+          format: email
+          maxLength: 254
+        primer_nombre:
+          type: string
+          minLength: 1
+          maxLength: 20
+        segundo_nombre:
+          type: [string, 'null']
+          maxLength: 20
+        primer_apellido:
+          type: string
+          minLength: 1
+          maxLength: 20
+        segundo_apellido:
+          type: [string, 'null']
+          maxLength: 20
+        contrasena_temporal:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 120
+        roles:
+          type: array
+          description: Identificadores de roles existentes; puede ir vacío.
+          items:
+            type: integer
+            minimum: 1
+          uniqueItems: true
+
+    EdicionUsuario:
+      type: object
+      description: Reemplazo completo; las claves son todas obligatorias.
+      required:
+        - primer_nombre
+        - segundo_nombre
+        - primer_apellido
+        - segundo_apellido
+        - correo
+        - esta_activo
+      properties:
+        primer_nombre:
+          type: string
+          minLength: 1
+          maxLength: 20
+        segundo_nombre:
+          type: [string, 'null']
+          maxLength: 20
+        primer_apellido:
+          type: string
+          minLength: 1
+          maxLength: 20
+        segundo_apellido:
+          type: [string, 'null']
+          maxLength: 20
+        correo:
+          type: string
+          format: email
+          maxLength: 254
+        esta_activo:
+          type: boolean
+
+    ContrasenaTemporal:
+      type: object
+      required: [contrasena_temporal]
+      properties:
+        contrasena_temporal:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 120
+
+    AsignacionRoles:
+      type: object
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          description: Conjunto completo; vacío deja al usuario sin roles.
+          items:
+            type: integer
+            minimum: 1
+          uniqueItems: true
+
+    PaginaUsuarios:
+      type: object
+      required: [datos, meta]
+      properties:
+        datos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Usuario'
+        meta:
+          $ref: '#/components/schemas/Paginacion'
+
+    Paginacion:
+      type: object
+      required: [pagina, por_pagina, total]
+      properties:
+        pagina:
+          type: integer
+          example: 1
+        por_pagina:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          description: Total de usuarios que cumplen los filtros.
+          example: 25
+
+    # --- Roles ---------------------------------------------------------------
+
+    RolRef:
+      type: object
+      required: [id, nombre]
+      properties:
+        id:
+          type: integer
+          example: 1
+        nombre:
+          type: string
+          example: ADMIN
+
+    Rol:
+      type: object
+      required: [id, nombre, creado_en, actualizado_en]
+      properties:
+        id:
+          type: integer
+          example: 1
+        nombre:
+          type: string
+          maxLength: 30
+          description: Siempre en mayúsculas.
+          example: ADMIN
+        descripcion:
+          type: [string, 'null']
+          maxLength: 255
+          example: Administra usuarios y roles.
+        creado_en:
+          type: string
+          format: date-time
+        actualizado_en:
+          type: string
+          format: date-time
+
+    AltaRol:
+      type: object
+      required: [nombre]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: Se normaliza a mayúsculas antes de guardar.
+        descripcion:
+          type: [string, 'null']
+          maxLength: 255
+
+    EdicionRol:
+      type: object
+      required: [nombre, descripcion]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: El del rol `ADMIN` no puede cambiar.
+        descripcion:
+          type: [string, 'null']
+          maxLength: 255
+
+    ListaRoles:
+      type: object
+      required: [datos]
+      properties:
+        datos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rol'
+
+  responses:
+
+    NoAutenticado:
+      description: |
+        Token de acceso ausente, inválido o expirado; o token de renovación
+        inválido, caducado o reutilizado. No se distingue el motivo.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          example:
+            type: https://telmasur.example/problemas/no-autenticado
+            title: No autenticado
+            status: 401
+            detail: La sesión no es válida o ha expirado.
+            instance: /api/v1/autenticacion/perfil
+
+    CredencialesInvalidas:
+      description: |
+        Correo inexistente, contraseña incorrecta, cuenta inactiva o cuenta
+        bloqueada. Los cuatro casos producen esta misma respuesta.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          example:
+            type: https://telmasur.example/problemas/credenciales-invalidas
+            title: Credenciales inválidas
+            status: 401
+            detail: El correo o la contraseña no son correctos.
+            instance: /api/v1/autenticacion/iniciar-sesion
+
+    Prohibido:
+      description: |
+        Rol insuficiente, `Origin` no permitido, CSRF ausente o discordante, o
+        cambio obligatorio pendiente.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          example:
+            type: https://telmasur.example/problemas/prohibido
+            title: Prohibido
+            status: 403
+            detail: No tiene permiso para realizar esta operación.
+            instance: /api/v1/usuarios
+
+    NoEncontrado:
+      description: El recurso solicitado no existe.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          example:
+            type: https://telmasur.example/problemas/no-encontrado
+            title: No encontrado
+            status: 404
+            detail: El recurso solicitado no existe.
+            instance: /api/v1/usuarios/99
+
+    Conflicto:
+      description: |
+        La operación choca con una regla: correo o rol duplicado, rol en uso,
+        último administrador, o intento de modificar la propia cuenta.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          example:
+            type: https://telmasur.example/problemas/conflicto
+            title: Conflicto
+            status: 409
+            detail: La operación no se puede completar con el estado actual.
+            instance: /api/v1/usuarios
+
+    Validacion:
+      description: |
+        Entrada mal formada, contraseña que no cumple la política o contraseña
+        actual incorrecta. Incluye la lista de criterios incumplidos.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemaValidacion'
+          example:
+            type: https://telmasur.example/problemas/validacion
+            title: Datos inválidos
+            status: 422
+            detail: La petición no cumple las reglas de validación.
+            instance: /api/v1/usuarios
+            errores:
+              - campo: contrasena_temporal
+                motivo: Debe incluir al menos un dígito.
+
+    TokenInvalido:
+      description: Token de restablecimiento expirado, ya usado o inexistente.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          example:
+            type: https://telmasur.example/problemas/token-invalido
+            title: Token inválido
+            status: 400
+            detail: El enlace no es válido o ha caducado.
+            instance: /api/v1/autenticacion/restablecer-contrasena
+
+    DemasiadasPeticiones:
+      description: Límite de peticiones superado para esta IP, cuenta o correo.
+      headers:
+        Retry-After:
+          description: Segundos que faltan para poder reintentar.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          example:
+            type: https://telmasur.example/problemas/demasiadas-peticiones
+            title: Demasiadas peticiones
+            status: 429
+            detail: Espere antes de volver a intentarlo.
+            instance: /api/v1/autenticacion/iniciar-sesion
+
+    ServicioNoDisponible:
+      description: La base de datos no responde.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+          example:
+            type: https://telmasur.example/problemas/servicio-no-disponible
+            title: Servicio no disponible
+            status: 503
+            detail: La dependencia de datos no responde.
+            instance: /health/ready
