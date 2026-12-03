@@ -5,14 +5,14 @@
 | Proyecto | API de autenticación y administración de usuarios (`adminusuarios`) |
 | Fecha | 2026-12-03 |
 | Fase | Implementación por rebanadas S0 → S8 |
-| Estado | **Pila verificada**; NestJS 11.2.12 + TypeScript 5.9.3 + ESM/Vitest con *spike* superado el 2026-12-03. S0.1 listo; falta el *spike* de Prisma. |
+| Estado | **S0 en curso**; S0.0 a S0.2 hechos (gobernanza, pila ESM/Vitest, dependencias y SCA). S0.3 espera `DATABASE_URL`. |
 | Autoridad | `docs/constitucion.md` v1.1.1 |
 
 ---
 
 ## 1. Resumen
 
-La especificación (`spec.md` v1.2.1), la constitución y los dos ADR están aprobados. No existe código de implementación.
+La especificación (`spec.md` v1.2.1), la constitución y los dos ADR están aprobados. El proyecto ya existe: NestJS 11.2.12, TypeScript 5.9.3, ESM, Vitest y `GET /health/live` funcionando. El *spike* de la pila se superó el 2026-12-03 y `npm ci` es reproducible.
 
 El esquema `admin_schema` está completo: las tres tablas heredadas corregidas más las dos tablas de tokens, con el estado de bloqueo y el cambio obligatorio de contraseña ya en `usuarios`. Todo está verificado con pruebas de comportamiento y con una base nueva creada desde cero.
 
@@ -31,9 +31,9 @@ El esquema `admin_schema` está completo: las tres tablas heredadas corregidas m
 
 Lo que falta:
 
-1. **S0.0**: limpieza de gobernanza, `git init` en `main`, commit base y rama `feature/adminusuarios`.
-2. **S0.1**: *spike* de NestJS 11 + ESM + Vitest y andamiaje; `tasks.md` y la matriz completa de `trazabilidad.md`.
-3. **S0.2 a S0.6**: dependencias, Prisma 7, migración base, primera rebanada de lectura y CI.
+1. **S0.0, S0.1 y S0.2**: hechos. Gobernanza, `git init`, rama `feature/adminusuarios`, andamiaje ESM/Vitest y dependencias verificadas.
+2. **S0.3**: Prisma 7 con `prisma.config.ts` y `@prisma/adapter-pg`; requiere `DATABASE_URL` real en `.env`.
+3. **S0.4 a S0.6**: migración base, prueba de integración con Testcontainers y CI.
 
 ## 3. Artefactos
 
@@ -290,13 +290,13 @@ La contraseña de la base **no se escribe en ningún archivo del repositorio**.
 
 ## 9. Próximos pasos, en orden
 
-1. S0.0: gobernanza, `git init` y rama de trabajo.
-2. S0.1: andamiaje NestJS 11 + ESM + Vitest ya validado por el *spike*; montar el proyecto real y `/health/live`.
-3. S0.2 a S0.6: dependencias, Prisma 7, migración base, primera rebanada y CI.
+1. S0.3: Prisma 7 con `prisma.config.ts` y `@prisma/adapter-pg` (requiere `.env`).
+2. S0.4: migración base desde `scriptbd` y comparación con `pg_dump`.
+3. S0.5 y S0.6: Testcontainers y CI.
 
 ## 10. Cómo retomar
 
-El punto de reanudación es la sección 2: el esquema está cerrado y verificado, `spec.md`, `modelo-datos.md`, `clarify.md` y el contrato están al día, y lo siguiente es S0.0 (gobernanza, `git init` y rama de trabajo). Cualquier sesión nueva que lea este documento puede continuar sin reabrir lo ya decidido.
+El punto de reanudación es la sección 2: la pila está montada y verificada, `spec.md`, `modelo-datos.md`, `clarify.md`, el contrato y `trazabilidad.md` están al día, y lo siguiente es S0.3 (Prisma 7) en cuanto exista `.env` con la `DATABASE_URL` real. Cualquier sesión nueva que lea este documento puede continuar sin reabrir lo ya decidido.
 
 ---
 

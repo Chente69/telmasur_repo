@@ -22,6 +22,8 @@
    # Verificar: npm audit --audit-level=high  |  OSV Scanner
    ```
 
+   npm 12 bloquea los guiones de instalación que no estén declarados. El repositorio ya trae la lista `allowScripts` en `package.json`; no hay que aprobar nada a mano.
+
 3. **Configurar variables de entorno**
 
    Copiar `.env.example` a `.env` y establecer:

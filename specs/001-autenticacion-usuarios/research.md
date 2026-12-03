@@ -215,6 +215,28 @@ Consultas del 2026-12-02 y del 2026-12-03. Todas las versiones son **exactas**; 
 
 `ajv` 8.17.1 **no** se usa: tiene el aviso `GHSA-2g4f-4pwh-qvx6`; la 8.20.0 está limpia.
 
+### 5.3 Hallazgos de instalación y SCA (2026-12-03)
+
+**npm 12 bloquea los guiones de instalación por defecto.** `npm ci` deja sin ejecutar los `preinstall`/`postinstall` de varios paquetes. Se declara la decisión en `package.json` con `allowScripts`:
+
+| Paquete | Decisión | Motivo |
+|---|---|---|
+| `prisma` | Permitir | Comprobación previa del CLI |
+| `@prisma/engines` | Permitir | Descarga del motor de consultas |
+| `esbuild` | Permitir | Binario que usa Vite/Vitest |
+| `@scarf/scarf` | Denegar | Telemetría; no es funcional |
+| `cpu-features` | Denegar | Nativo opcional de `ssh2` |
+| `protobufjs` | Denegar | `postinstall` informativo |
+| `ssh2` | Denegar | Nativo opcional; funciona sin él |
+
+**`npm audit --audit-level=high`**: 0 avisos altos y 0 críticos. Quedan 8 moderados en dependencias de desarrollo (`@nestjs/cli` y `testcontainers`) sin corrección compatible: npm propone `@nestjs/cli@12`, que exige TypeScript 6.
+
+**OSV querybatch sobre el lockfile**: 983 paquetes consultados; 4 avisos moderados en `glob` y `minimatch`, los mismos que reporta `npm audit`. Ninguno es alto ni crítico.
+
+**Override necesario**: `prisma@7.10.1` fija `@prisma/config` → `effect@3.20.0`, afectado por `GHSA-7589-6fvf-x4pw` (ReDoS, alto). Se fija `effect@3.22.6` con `overrides` en `package.json`; `prisma --version` y el motor de esquema siguen funcionando. Sin el override, `npm audit --audit-level=high` falla.
+
+**Reproducibilidad**: `npm ci` instala 920 paquetes con los guiones permitidos y el lockfile versionado.
+
 Imágenes de contenedor: `postgres:18-alpine` (PostgreSQL License) y `axllent/mailpit` (MIT). Se fijan por digest en S0.
 
 ## 6. Spike obligatorio de S0
@@ -276,7 +298,9 @@ Antes de escribir repositorios se valida el ciclo completo de Prisma 7:
 | R-08 | Cookies entre subdominios mal configuradas | `COOKIE_DOMINIO` vacío en local; pruebas de lectura desde la SPA | S4 |
 | R-09 | Desfase entre Zod y el contrato | Prueba de paridad con `z.toJSONSchema()` | S0 y CI |
 | R-10 | Rotación de clave sin solapamiento | Mapa `kid → pública` y procedimiento documentado | S7 |
-| R-11 | NestJS 11 no ofrece andamiaje ESM oficial | Conversión manual y *spike* de `tsc`, Vitest y arranque ESM; fallback `unplugin-swc` | S0.1 |
+| R-11 | NestJS 11 no ofrece andamiaje ESM oficial | **Cerrado**: *spike* del 2026-12-03 superado sin dependencias adicionales | S0.1 |
+| R-12 | Avisos moderados en `glob`/`minimatch` de herramientas de desarrollo | Solo afectan a CLI y Testcontainers; no hay corrección sin saltar a `@nestjs/cli@12` (TypeScript 6). Se revisa en cada SCA | CI |
+| R-13 | npm 12 bloquea guiones de instalación | `allowScripts` explícito con tres permisos y cuatro denegaciones | S0.2 |
 
 ## 8. Referencias
 
