@@ -13,7 +13,7 @@
 | Rebanada | Objetivo | Tareas de `plan.md` | Puerta de salida | Estado |
 |---|---|---|---|---|
 | **S0** | Andamiaje, pila y *spike* de Prisma 7 | 2.1 a 2.5 | `tsc`, Vitest y `/health/live`; `pg_dump` idéntico; SCA limpio | **Hecho** (S0.0 a S0.4 hechos) |
-| **S1** | Seguridad transversal: guards, CSRF, CORS, cookies | 3.1 a 3.5 | 401/403 idénticos; CSRF y CORS probados | Pendiente |
+| **S1** | Seguridad transversal: guards, CSRF, CORS, cookies | 3.1 a 3.5 | 401/403 idénticos; CSRF y CORS probados | **Hecho** |
 | **S2** | Errores normalizados y salud | 4.1 a 4.3 | Cada código del contrato probado; `/health/ready` degrada a 503 | Pendiente |
 | **S3** | Login, renovación y cierre de sesión | 5.1 a 5.6 | Rotación, reutilización, bloqueo y 202 constante | Pendiente |
 | **S4** | Perfil y cambio de contraseña | 6.1 a 6.3 | 403 de cambio obligatorio; revocación de sesiones | Pendiente |
