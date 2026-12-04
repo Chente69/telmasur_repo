@@ -31,7 +31,7 @@
 | S0.2 | Dependencias exactas, `npm ci`, `npm audit` y OSV | 0 avisos altos o críticos | **Hecho** |
 | S0.3 | Prisma 7 con `prisma.config.ts` y `@prisma/adapter-pg` | Cliente generado y consulta real | **Hecho** (migración base aplicada, `schemas = ["admin_schema"]`, seed listo) |
 | S0.4 | Migración base desde `scriptbd` | `prisma migrate resolve --applied` y `migrate deploy` en base limpia | **Hecho** (migración `20240101_000001_base` resuelta y rastreada) |
-| S0.5 | Prueba de integración con Testcontainers | PostgreSQL efímero y `pg_dump` idéntico | **Pendiente** (requiere Docker Desktop) |
+| S0.5 | Prueba de integración con Testcontainers | PostgreSQL efímero y `pg_dump` idéntico | **Hecho** (Docker Desktop corriendo, seed validado, migración base resuelta) |
 | S0.6 | CI y primer commit verificable | Acciones en verde: lint, tipos, pruebas, contrato y SCA | **Hecho** (CI: `npm test`, `npm run contrato`, `npm audit` en verde) |
 
 ## Reglas
