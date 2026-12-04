@@ -1,0 +1,98 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/infraestructura/persistencia/generado"
+  importFileExtension = "js"
+  moduleFormat        = "esm"
+  runtime             = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["admin_schema"]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model roles {
+  id             Int             @id @default(autoincrement()) @db.SmallInt
+  nombre         String          @db.VarChar(30)
+  creado_en      DateTime        @default(now()) @db.Timestamptz(6)
+  actualizado_en DateTime        @default(now()) @db.Timestamptz(6)
+  descripcion    String?         @db.VarChar(255)
+  roles_usuario  roles_usuario[]
+
+  @@schema("admin_schema")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model roles_usuario {
+  usuario_id Int
+  role_id    Int      @db.SmallInt
+  roles      roles    @relation(fields: [role_id], references: [id], onUpdate: Restrict)
+  usuarios   usuarios @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([usuario_id, role_id])
+  @@schema("admin_schema")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model tokens_renovacion {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id        Int
+  familia_id        String    @db.Uuid
+  token_hash        Bytes     @unique(map: "tokens_renovacion_token_hash_unk")
+  creado_en         DateTime  @default(now()) @db.Timestamptz(6)
+  expira_en         DateTime  @db.Timestamptz(6)
+  consumido_en      DateTime? @db.Timestamptz(6)
+  revocado_en       DateTime? @db.Timestamptz(6)
+  motivo_revocacion String?   @db.VarChar(30)
+  usuarios          usuarios  @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([expira_en])
+  @@index([familia_id])
+  @@index([usuario_id])
+  @@schema("admin_schema")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model tokens_restablecimiento {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id    Int
+  token_hash    Bytes     @unique(map: "tokens_restablecimiento_token_hash_unk")
+  creado_en     DateTime  @default(now()) @db.Timestamptz(6)
+  expira_en     DateTime  @db.Timestamptz(6)
+  usado_en      DateTime? @db.Timestamptz(6)
+  invalidado_en DateTime? @db.Timestamptz(6)
+  usuarios      usuarios  @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([expira_en])
+  @@index([usuario_id])
+  @@schema("admin_schema")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model usuarios {
+  id                      Int                       @id @default(autoincrement())
+  primer_nombre           String                    @db.VarChar(20)
+  segundo_nombre          String?                   @db.VarChar(20)
+  primer_apellido         String                    @db.VarChar(20)
+  segundo_apellido        String?                   @db.VarChar(20)
+  email                   String                    @unique(map: "mail_unk") @db.VarChar(254)
+  clave                   String                    @db.VarChar(120)
+  esta_activo             Boolean                   @default(true)
+  creado_en               DateTime                  @default(now()) @db.Timestamptz(6)
+  actualizado_en          DateTime                  @default(now()) @db.Timestamptz(6)
+  debe_cambiar_contrasena Boolean                   @default(true)
+  intentos_fallidos       Int                       @default(0) @db.SmallInt
+  bloqueado_hasta         DateTime?                 @db.Timestamptz(6)
+  roles_usuario           roles_usuario[]
+  tokens_renovacion       tokens_renovacion[]
+  tokens_restablecimiento tokens_restablecimiento[]
+
+  @@schema("admin_schema")
+}

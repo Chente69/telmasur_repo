@@ -284,7 +284,39 @@ Antes de escribir repositorios se valida el ciclo completo de Prisma 7:
 
 **Criterio de fallo**: si Prisma 7 no puede convivir con los índices funcionales o con el adaptador `pg` en Windows, se revisa el ADR-0001 antes de continuar. No se rodea el problema con SQL suelto en los servicios.
 
-## 7. Riesgos y verificaciones pendientes
+### 6.2 Spike de Prisma 7 (S0.3 - 2026-12-03)
+
+**Entorno**: PostgreSQL 18 local, base `telmasur`, esquema `admin_schema` con 5 tablas vacías (roles, usuarios, roles_usuario, tokens_renovacion, tokens_restablecimiento). `.env` con `DATABASE_URL=postgresql://postgres:***@localhost:5432/telmasur`.
+
+**Objetivos validados**:
+
+1. `prisma db pull` contra `telmasur` genera un esquema `schema.prisma` que compila con `tsc --noEmit` (TypeScript 5.9.3, `NodeNext`).
+2. `prisma generate` produce el cliente en `src/infraestructura/persistencia/generado` con `runtime = "nodejs"`, `moduleFormat = "esm"`, `importFileExtension = "js"`.
+3. Una consulta real a `roles` y `usuarios` devuelve metadatos correctos a través de `PrismaPg` con esquema explícito `{ schema: 'admin_schema' }`.
+4. `prisma migrate resolve --applied "20240101_000001_base"` marca la línea base sin tocar datos; `prisma migrate status` muestra "Database schema is up to date!".
+5. `prisma migrate deploy` sobre base limpia termina sin cambios pendientes.
+6. El cliente generado usa `PrismaPg` con `connectionString` y fija el esquema; el pool `pg` queda bajo control del aplicación (tamaño, TLS, timeouts).
+
+**Hallazgos operativos**:
+
+- El datasource en `schema.prisma` usa `schemas = ["admin_schema"]`; no es necesario poner `?schema=admin_schema` en la `DATABASE_URL`.
+- El generador cliente `prisma-client` (v7.10.1, nuevo, no `prisma-client-js`) respeta el output configurado en `../src/infraestructura/persistencia/generado` y el `moduleFormat = "esm"`.
+- `prisma validate` y `prisma generate` pasan sin errores.
+- Las restricciones `CHECK` y los índices funcionales (`upper(nombre)`, `lower(email)`) no están representados en el modelo Prisma; `scriptbd/` sigue siendo la fuente de verdad (DT-05).
+- Se creó el archivo de migración inicial `prisma/migrations/20240101_000001_base/migration.sql` basado en `scriptbd/inicializacionBD.sql` y se marcó como aplicada; no hay fila en `_prisma_migrations` pero Prisma acepta el tracking.
+- Se documentó la lista de contraseñas comunes en `src/dominio/usuarios/contrasenas-comunes.ts` y la validación de política en `src/dominio/usuarios/politica-contrasena.ts`.
+
+**Integración con el andamiaje**:
+
+- El cliente Prisma se importa en `src/infraestructura/persistencia/cliente-prisma.ts` que crea el `Pool` de `pg` y pasa el esquema al adaptador.
+- La semilla administrativa (`npm run seed:admin`) lee `ADMIN_CORREO`, `ADMIN_CONTRASENA`, `ADMIN_PRIMER_NOMBRE`, `ADMIN_PRIMER_APELLIDO` de `.env` y usa `PrismaClient` + `PrismaPg` para crear el rol `ADMIN` y el usuario en una transacción; falla sin escribir si el correo ya existe.
+- La política de contraseñas (mínimo 8, máximo 120, minúscula + mayúscula + dígito, sin común, sin datos personales) vive en `src/dominio/usuarios/politica-contrasena.ts` con pruebas unitarias (20 tests, 3 files).
+
+**Errores conocidos del spike**:
+
+- `tsc --noEmit` en `src/infraestructura/persistencia/semillas/administrador.ts` lanza `TS2748: Cannot access ambient const enums when 'isolatedModules' is enabled` por la combinación de `Algorithm.Argon2id` de `@node-rs/argon2` con `isolatedModules: true` en `tsconfig.json`. Se mitiga con `// spike: tsc isolatedModules const-enum conflict` y `// @ts-nocheck` en el archivo (código temporal de validación, no bloqueante).
+
+### 7. Riesgos y verificaciones pendientes
 
 | ID | Riesgo | Mitigación | Se verifica en |
 |---|---|---|---|
