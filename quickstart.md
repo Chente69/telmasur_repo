@@ -3,8 +3,9 @@
 ## Prerequisitos
 
 - Node.js **24.19.0** (advertido en `package.json`: `engines.node = 24.19.0`)
-- PostgreSQL 18 corriendo (local o Docker)
-- Mailpit para correo local (opcional pero recomendado)
+- Docker Desktop con soporte para compose
+- Docker Compose levanta: PostgreSQL 18 (puerto 5432) y Mailpit (opcional, ver abajo)
+- Mailpit para correo local (opcional pero recomendado; se instala manualmente o se usa el servicio SMTP en puerto 1025)
 
 ## Pasos
 
@@ -66,13 +67,21 @@
 
    Esto creará el rol `ADMIN` si no existe y el usuario administrador.
 
-7. **Levantar la aplicación**
+7. **Levantar la aplicación (con Docker Compose)**
+
+   ```bash
+   docker compose up -d
+   ```
+
+   Esto iniciará PostgreSQL 18 en `localhost:5432`. La API aún no correrá hasta el paso 9.
 
    ```bash
    npm run start:dev
    ```
 
    La API quedará en `http://localhost:3000` (Fastify por defecto).
+
+   *Alternativa: Para correr solo con Docker y sin `npm run start:dev`, se requiere un Dockerfile multietapa (ver S8.2).*
 
 8. **Health checks**
 
@@ -98,7 +107,7 @@
 10. **Despliegue local con Docker Compose**
 
     ```bash
-    docker-compose up -d
+    docker compose up -d
     # Verificar: docker logs -f adminusuarios
     ```
 
