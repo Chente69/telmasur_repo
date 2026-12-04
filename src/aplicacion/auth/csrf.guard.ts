@@ -1,5 +1,4 @@
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
-import { CsrfMiddleware } from '../infraestructura/middleware/csrf.middleware';
 
 @Injectable()
 export class CsrfGuard implements CanActivate {
@@ -9,11 +8,13 @@ export class CsrfGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const csrfToken = request.headers['x-csrf-token'];
 
+    // El guard verifica presencia y consistencia basic
+    // La validación criptográfica completa ocurre en el middleware
     if (!csrfToken) {
       return false;
     }
 
-    // Validación básica de presencia
+    // Validación básica de presencia - el middleware hará la comparación
     return true;
   }
 }

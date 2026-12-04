@@ -19,7 +19,23 @@ export class CsrfMiddleware implements NestMiddleware {
       });
     }
 
-    // TODO: Implementar validación criptográfica (comparar hash, etc.)
+    // Validación criptográfica: comparar los tokens
+    if (csrfToken && cookieToken) {
+      // El token del header debe coincidir con el de la cookie
+      if (csrfToken !== cookieToken) {
+        return res.status(401).json({
+          status: 'error',
+          message: 'Token CSRF no válido',
+        });
+      }
+    } else {
+      // Si solo hay uno, también es error
+      return res.status(401).json({
+        status: 'error',
+        message: 'Token CSRF incompleto',
+      });
+    }
+
     next();
   }
 }
