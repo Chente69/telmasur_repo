@@ -15,7 +15,7 @@ export class SaludControlador {
   @Get('ready')
   async listo(@Res({ passthrough: true }) res: FastifyReply): Promise<{ estado: string; base_datos: string } | Record<string, unknown>> {
     try {
-      await (this.prisma as any).$queryRaw`SELECT 1`;
+      await this.prisma.$queryRaw<number>`SELECT 1`;
       return { estado: 'listo', base_datos: 'ok' };
     } catch {
       res.status(HttpStatus.SERVICE_UNAVAILABLE);
