@@ -1,2 +1,0 @@
-// Module resolution stub for ESM compatibility with NodeNext moduleResolution
-export * from '../dominio/usuarios/jwt-strategy';

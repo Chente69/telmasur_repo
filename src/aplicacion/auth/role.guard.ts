@@ -1,10 +1,21 @@
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from './roles.decorator.js';
 
 @Injectable()
 export class RoleGuard implements CanActivate {
-  constructor() {}
+  constructor(private reflector: Reflector) {}
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
+  canActivate(context: ExecutionContext): boolean {
+    const requiredRoles = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (!requiredRoles || requiredRoles.length === 0) {
+      return true;
+    }
+
     const request = context.switchToHttp().getRequest();
     const userRole = request.user?.role;
 
@@ -12,14 +23,6 @@ export class RoleGuard implements CanActivate {
       return false;
     }
 
-    // Endpoints con 'Admin' en el nombre requieren rol ADMIN
-    const handlerName = context.getHandler().name || '';
-    const requiereAdmin = handlerName.includes('Admin');
-
-    if (requiereAdmin && userRole !== 'ADMIN') {
-      return false;
-    }
-
-    return true;
+    return requiredRoles.includes(userRole);
   }
 }

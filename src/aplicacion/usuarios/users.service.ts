@@ -1,4 +1,5 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { hash, verify } from '@node-rs/argon2';
 import { PrismaService } from '../../infraestructura/persistencia/prisma/prisma.service.js';
 import { UserCreateDto, UserUpdateDto } from './dto.js';
 
@@ -40,9 +41,10 @@ export class UsersService {
     const passwordValida = await this.validarClave(oldPassword, user.clave);
     if (!passwordValida) throw new UnauthorizedException('La contraseA?a actual es incorrecta');
 
+    const claveHash = await hash(newPassword);
     await this.prisma.usuarios.update({
       where: { id: usuarioId },
-      data: { clave: newPassword, debe_cambiar_contrasena: false },
+      data: { clave: claveHash, debe_cambiar_contrasena: false },
     });
 
     return { mensaje: 'ContraseA?a actualizada exitosamente' };
@@ -165,6 +167,7 @@ export class UsersService {
       }
     }
 
+    const claveHash = await hash(createDto.clave);
     const usuario = await this.prisma.usuarios.create({
       data: {
         primer_nombre: createDto.primerNombre,
@@ -172,7 +175,7 @@ export class UsersService {
         primer_apellido: createDto.primerApellido,
         segundo_apellido: createDto.segundoApellido ?? null,
         email: createDto.email,
-        clave: createDto.clave,
+        clave: claveHash,
         esta_activo: true,
         debe_cambiar_contrasena: true,
       },
@@ -207,7 +210,7 @@ export class UsersService {
       if (emailExistente) throw new UnauthorizedException('El email ya estA? registrado por otro usuario');
       datosActualizacion.email = updateDto.email;
     }
-    if (updateDto.clave !== undefined) datosActualizacion.clave = updateDto.clave;
+    if (updateDto.clave !== undefined) datosActualizacion.clave = await hash(updateDto.clave);
     if (updateDto.estaActivo !== undefined) datosActualizacion.esta_activo = updateDto.estaActivo;
 
     const usuario = await this.prisma.usuarios.update({ where: { id }, data: datosActualizacion });
@@ -223,6 +226,10 @@ export class UsersService {
   }
 
   private async validarClave(password: string, hashAlmacenado: string): Promise<boolean> {
-    return password === hashAlmacenado;
+    try {
+      return await verify(hashAlmacenado, password);
+    } catch {
+      return false;
+    }
   }
 }

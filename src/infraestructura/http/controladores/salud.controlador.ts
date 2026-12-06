@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpException, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Header, HttpCode, HttpException, HttpStatus } from '@nestjs/common';
 import { PrismaService } from '../../persistencia/prisma/prisma.service.js';
 
 @Controller('health')
@@ -13,6 +13,7 @@ export class SaludControlador {
 
   @Get('ready')
   @HttpCode(HttpStatus.OK)
+  @Header('Content-Type', 'application/problem+json')
   async listo(): Promise<{ estado: string; base_datos: string }> {
     try {
       await (this.prisma as any).$queryRaw`SELECT 1`;

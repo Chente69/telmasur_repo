@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
+import { hash, verify } from '@node-rs/argon2';
 import { PrismaService } from '../../infraestructura/persistencia/prisma/prisma.service.js';
 import { LoginDto, RefreshDto, LogoutDto } from './dto.js';
 
@@ -165,8 +166,11 @@ export class AuthService {
   }
 
   private async validarClave(password: string, hashAlmacenado: string): Promise<boolean> {
-    // Placeholder para implementaciA3n real (Argon2id). Mantiene compatibilidad de compilaciA3n.
-    return password === hashAlmacenado;
+    try {
+      return await verify(hashAlmacenado, password);
+    } catch {
+      return false;
+    }
   }
 
   private async generarAcceso(usuarioId: number, email: string) {
@@ -201,13 +205,13 @@ export class AuthService {
       .setExpirationTime('30d')
       .sign(secreto);
 
-    const hash = this.hashToken(token);
+    const hashToken = this.hashToken(token);
 
     await this.prisma.tokens_renovacion.create({
       data: {
         usuario_id: usuarioId,
         familia_id: familia,
-        token_hash: hash,
+        token_hash: hashToken,
         expira_en: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       },
     });

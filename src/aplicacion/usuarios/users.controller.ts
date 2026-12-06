@@ -1,8 +1,13 @@
-import { Controller, Get, Post, Put, Delete, Body, HttpCode, HttpStatus, Request, Param, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, HttpCode, HttpStatus, Request, Param, ForbiddenException, UseGuards } from '@nestjs/common';
 import { UsersService } from './users.service.js';
 import { UserCreateDto, UserUpdateDto } from './dto.js';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { RoleGuard } from '../auth/role.guard.js';
+import { Roles } from '../auth/roles.decorator.js';
 
 @Controller('usuarios')
+@UseGuards(AuthGuard, RoleGuard)
+@Roles('ADMIN')
 export class UsersController {
   constructor(private usersService: UsersService) {}
 

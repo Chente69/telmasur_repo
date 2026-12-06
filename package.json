@@ -15,6 +15,7 @@
     "start:prod": "node dist/main.js",
     "lint": "eslint \"{src,pruebas}/**/*.ts\"",
     "test": "vitest run",
+    "seed:admin": "npx tsc -p tsconfig.build.json && node --experimental-strip-types prisma/seed-admin.ts",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:e2e": "vitest run pruebas/e2e",
