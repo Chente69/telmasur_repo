@@ -1,5 +1,5 @@
 import { Controller, Get, Post, Put, Delete, Body, HttpCode, HttpStatus, Param, Request } from '@nestjs/common';
-import { RolesService } from './roles.service';
+import { RolesService } from './roles.service.js';
 
 @Controller('roles')
 export class RolesController {

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { RolesService } from './roles.service';
-import { RolesController } from './roles.controller';
-import { PrismaModule } from '../infraestructura/persistencia/prisma/prisma.module';
+import { RolesService } from './roles.service.js';
+import { RolesController } from './roles.controller.js';
+import { PrismaModule } from '../../infraestructura/persistencia/prisma/prisma.module.js';
 
 @Module({
   imports: [PrismaModule],

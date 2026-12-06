@@ -2,7 +2,7 @@
 
 ## Prerequisitos
 
-- Node.js **24.19.0** (advertido en `package.json`: `engines.node = 24.19.0`)
+- Node.js **26.14.0** (advertido en `package.json`: `engines.node = 26.14.0`)
 - Docker Desktop con soporte para compose
 - Docker Compose levanta: PostgreSQL 18 (puerto 5432) y Mailpit (opcional, ver abajo)
 - Mailpit para correo local (opcional pero recomendado; se instala manualmente o se usa el servicio SMTP en puerto 1025)

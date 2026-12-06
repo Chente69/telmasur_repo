@@ -33,7 +33,7 @@ Regla de convivencia con los demás artefactos: si una decisión ya vive en `doc
 |---|---|---|---|
 | DC-01 | Framework | NestJS 11.2.12 con `@nestjs/platform-fastify` 11.2.12, CLI 11.0.24 y schematics 11.1.0; TypeScript 5.9.3, ESM y Vitest | ADR-0001 |
 | DC-02 | ORM | Prisma 7.10.1 exacto (`prisma` + `@prisma/client`); spike obligatorio en S0 antes de comprometerse | ADR-0001 |
-| DC-03 | Runtime | Node.js 24.19.0, npm 12.0.2, driver `pg` 8.23.1 | ADR-0001 |
+| DC-03 | Runtime | Node.js 26.14.0, npm 12.2.3, driver `pg` 8.23.1 | ADR-0001 |
 | DC-04 | Hash de contraseñas | Argon2id, 19 MiB, `t=2`, `p=1`, sal por contraseña; rehash al iniciar sesión si cambian los parámetros | Constitución P3, RNF-002 |
 | DC-05 | Token de acceso | JWT EdDSA, **25 minutos**, claims `sub`, `jti`, `roles`, `iss`, `aud`, `iat`, `exp` | Constitución P3 v1.1.0, RF-008 |
 | DC-06 | Token de renovación | Opaco de 256 bits, guardado solo como SHA-256, 7 días, rotación en cada uso | Constitución P3, RF-009, RF-010 |

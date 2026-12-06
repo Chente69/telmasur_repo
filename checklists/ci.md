@@ -18,7 +18,7 @@
 - [ ] `tsc --noEmit` sin errores de tipo
 
 ## Contenedor y despliegue
-- [ ] `Dockerfile` multietapa `node:24.19.0-bookworm-slim`, usuario no root
+- [ ] `Dockerfile` multietapa `node:26.14.0-bookworm-slim`, usuario no root
 - [ ] `npm ci` en la etapa de construcción, cliente Prisma generado ahí
 - [ ] `docker-compose` local con PostgreSQL 18 y Mailpit
 - [ ] Imagen levanta sin depender del correo y `/health/ready` responde

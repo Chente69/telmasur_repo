@@ -1,6 +1,5 @@
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
-import { JwtStrategy } from '../dominio/usuarios/jwt-strategy';
-import { PrismaService } from '../../infraestructura/persistencia/prisma/prisma.service';
+import { PrismaService } from '../../infraestructura/persistencia/prisma/prisma.service.js';
 import { jwtVerify } from 'jose';
 
 @Injectable()
@@ -11,46 +10,32 @@ export class AuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const authHeader = request.headers['authorization'];
 
-    if (!authHeader) {
-      return false;
-    }
+    if (!authHeader) return false;
 
-    const token = authHeader.startsWith('Bearer ')
-      ? authHeader.substring(7)
-      : authHeader;
-
-    if (!token) {
-      return false;
-    }
+    const token = authHeader.startsWith('Bearer ') ? authHeader.substring(7) : authHeader;
+    if (!token) return false;
 
     try {
-      // Verificar y decodificar el JWT usando jose + la secret
       const { payload } = await jwtVerify(
         token,
         new TextEncoder().encode(process.env.JWT_SECRET || 'default-secret-must-change-in-prod'),
       );
 
-      // Validar usuario usando la estrategia JWT (verifica que exista y está activo)
       const user = await this.prismaService.usuarios.findUnique({
-        where: { email: (payload as any).email },
+        where: { email: String((payload as any).email) },
+        include: { roles_usuario: { include: { roles: true } } },
       });
 
-      if (!user) {
-        return false;
-      }
-
-      if (user.debe_cambiar_contrasena) {
-        return false; // or throw new UnauthorizedException()
-      }
+      if (!user) return false;
+      if (user.debe_cambiar_contrasena) return false;
 
       request.user = {
         id: user.id,
         email: user.email,
-        role: user.role.nombre,
+        role: (user as any).roles_usuario?.[0]?.roles?.nombre,
       };
       return true;
-    } catch (error) {
-      // Token inválido, expirado o firma incorrecta
+    } catch {
       return false;
     }
   }

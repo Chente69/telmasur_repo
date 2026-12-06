@@ -30,7 +30,7 @@ Un principio solo puede incumplirse mediante una **enmienda** a este documento (
 
 | Elemento | Valor |
 |---|---|
-| Runtime | Node.js 24.19.0 (LTS), npm 12.0.2 |
+| Runtime | Node.js 26.14.0 (LTS), npm 12.2.3 |
 | Framework HTTP | NestJS 11.2.12 + `@nestjs/platform-fastify` 11.2.12 |
 | ORM | Prisma 7.10.1 exacto (`prisma` + `@prisma/client`) |
 | Base de datos | PostgreSQL `telmasur`, esquema `admin_schema` |
