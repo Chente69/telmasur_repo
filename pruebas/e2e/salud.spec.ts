@@ -59,10 +59,12 @@ describe('GET /health/ready', () => {
     await app.close();
   });
 
-  it('responde 200 cuando la base de datos está disponible', async () => {
+  it('responde 200 cuando la base de datos estÃ¡ disponible', async () => {
     const respuesta = await request(app.getHttpServer()).get('/health/ready');
 
     expect(respuesta.status).toBe(200);
+    expect(respuesta.headers['content-type']).toContain('application/json');
+    expect(respuesta.headers['content-type']).not.toContain('application/problem+json');
     expect(respuesta.body).toEqual({ estado: 'listo', base_datos: 'ok' });
   });
 
@@ -105,7 +107,7 @@ describe('GET /health/ready', () => {
     await failingApp.close();
   });
 
-  it('usa headers de configuración de cookies', async () => {
+  it('usa headers de configuraci n de cookies', async () => {
     const respuesta = await request(app.getHttpServer()).get('/health/ready');
 
     // Endpoint de salud no requiere auth, pero verificar estructura

@@ -79,6 +79,47 @@ async function main(): Promise<void> {
 
       console.log(`Usuario admin creado: ${email} (id=${user.id}) con rol ADMIN.`);
     } else {
+      // Option A: rehash the password and reset flags if the existing user has a
+      // legacy (plain-text or older-hash) password.  The only way to detect that
+      // is to try Argon2id verify; if it fails we treat it as legacy and replace it.
+      try {
+        const { verify } = await import('@node-rs/argon2');
+        const legacyCheck = await verify(existing.clave, password);
+        if (!legacyCheck) {
+          // Legacy password – replace with Argon2id hash of ADMIN_CONTRASENA
+          await (prisma as any).usuarios.update({
+            where: { id: existing.id },
+            data: {
+              clave: await hash(password),
+              esta_activo: true,
+              debe_cambiar_contrasena: false,
+            },
+          });
+          console.log(`Usuario admin existente (${email}) rehasheado con Argon2id.`);
+        } else {
+          // Already Argon2id-hashed – ensure flags are correct
+          if (existing.debe_cambiar_contrasena !== false) {
+            await (prisma as any).usuarios.update({
+              where: { id: existing.id },
+              data: { debe_cambiar_contrasena: false },
+            });
+          }
+          console.log(`Usuario admin existente (${email}) ya tiene hash Argon2id; sin cambios en clave.`);
+        }
+      } catch {
+        // Fallback: overwrite with fresh Argon2id hash
+        await (prisma as any).usuarios.update({
+          where: { id: existing.id },
+          data: {
+            clave: await hash(password),
+            esta_activo: true,
+            debe_cambiar_contrasena: false,
+          },
+        });
+        console.log(`Usuario admin existente (${email}) actualizado con Argon2id.`);
+      }
+
+      // Ensure role assignment
       const assignment = await (prisma as any).roles_usuario.findFirst({
         where: { usuario_id: existing.id, role_id: role.id },
       });
