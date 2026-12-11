@@ -8,12 +8,21 @@ import pino from 'pino';
 import { pinoHttp } from 'pino-http';
 import { AppModule } from './app.module.js';
 import { corsConfig } from './infraestructura/config/cors.config.js';
+import { ProblemFilter } from './infraestructura/http/filtros/problema/problem.filter';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter(),
   );
+
+  // Prefijo global /api/v1 (salud queda fuera)
+  app.setGlobalPrefix('api/v1', {
+    exclude: ['health/live', 'health/ready'],
+  });
+
+  // Filtro global problem+json
+  app.useGlobalFilters(new ProblemFilter());
 
   await app.register(fastifyCors as any, {
     origin: corsConfig.origin,

@@ -1,31 +1,33 @@
-import { Controller, Get, Post, Body, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, Request, Res } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
-import { LoginDto, RefreshDto, LogoutDto } from './dto.js';
-import { Throttle } from '@nestjs/throttler';
-import { AuthGuard } from './auth.guard.js';
+import { Credenciales, SesionIniciada, TokenAcceso } from './dto.js';
 
 @Controller('autenticacion')
 export class AuthController {
   constructor(private authService: AuthService) {}
 
-  @Post('login')
+  // POST /api/v1/autenticacion/iniciar-sesion
+  @Post('iniciar-sesion')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  async iniciarSesion(@Body() credenciales: Credenciales, @Res() res: any): Promise<SesionIniciada> {
+    const sesion = await this.authService.iniciarSesion(credenciales);
+    res.cookie('csrf_token', sesion.csrf_token, { httpOnly: true, sameSite: 'lax' });
+    return sesion;
   }
 
-  @Post('refresh')
+  // POST /api/v1/autenticacion/renovar
+  @Post('renovar')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
-  async refresh(@Body() refreshDto: RefreshDto) {
-    return this.authService.refresh(refreshDto);
+  async renovarSesion(@Body() csrfToken: string, @Request() req: any): Promise<TokenAcceso> {
+    const refreshToken = req.cookies?.renovacion;
+    return this.authService.renovarSesion(csrfToken, refreshToken);
   }
 
-  @Post('logout')
+  // POST /api/v1/autenticacion/cerrar-sesion
+  @Post('cerrar-sesion')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(AuthGuard)
-  async logout(@Body() logoutDto: LogoutDto) {
-    return this.authService.logout(logoutDto);
+  async cerrarSesion(@Body() csrfToken: string, @Request() req: any): Promise<void> {
+    const refreshToken = req.cookies?.renovacion;
+    return this.authService.cerrarSesion(csrfToken, refreshToken);
   }
 }
