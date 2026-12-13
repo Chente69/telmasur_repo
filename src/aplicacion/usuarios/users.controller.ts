@@ -1,9 +1,28 @@
-import { Controller, Get, Post, Put, Delete, Body, HttpCode, HttpStatus, Request, Param, ForbiddenException, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { UsersService } from './users.service.js';
-import { UserCreateDto, UserUpdateDto } from './dto.js';
+import type {
+  AltaUsuario,
+  AsignacionRoles,
+  ContrasenaTemporal,
+  EdicionUsuario,
+} from './dto.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { RoleGuard } from '../auth/role.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
+import type { PeticionSesion } from '../auth/tipos-sesion.js';
 
 @Controller('usuarios')
 @UseGuards(AuthGuard, RoleGuard)
@@ -12,59 +31,90 @@ export class UsersController {
   constructor(private usersService: UsersService) {}
 
   @Get()
-  @HttpCode(HttpStatus.OK)
   async listarUsuarios(
-    @Body('pagina') pagina?: number,
-    @Body('por_pagina') porPagina?: number,
-    @Body('buscar') buscar?: string,
+    @Query('pagina') pagina?: string,
+    @Query('por_pagina') porPagina?: string,
+    @Query('texto') texto?: string,
+    @Query('estado') estado?: string,
+    @Query('rol') rol?: string,
   ) {
-    const paginaNum = pagina ? Number(pagina) : 1;
-    const porPaginaNum = porPagina ? Number(porPagina) : 20;
-    return this.usersService.listarUsuarios(paginaNum, porPaginaNum, buscar);
-  }
+    const filtros: {
+      pagina?: number;
+      porPagina?: number;
+      texto?: string;
+      estado?: string;
+      rol?: string;
+    } = {};
 
-  @Get(':id')
-  @HttpCode(HttpStatus.OK)
-  async obtenerUsuario(@Param('id') id: number) {
-    return this.usersService.obtenerUsuario(Number(id));
+    if (pagina) filtros.pagina = Number(pagina);
+    if (porPagina) filtros.porPagina = Number(porPagina);
+    if (texto) filtros.texto = texto;
+    if (estado) filtros.estado = estado;
+    if (rol) filtros.rol = rol;
+
+    return this.usersService.listarUsuarios(filtros);
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  async crearUsuario(@Body() createDto: UserCreateDto) {
+  async crearUsuario(@Body() createDto: AltaUsuario) {
     return this.usersService.crearUsuario(createDto);
   }
 
+  @Get(':id')
+  async obtenerUsuario(@Param('id') id: string) {
+    return this.usersService.obtenerUsuario(Number(id));
+  }
+
   @Put(':id')
-  @HttpCode(HttpStatus.OK)
-  async actualizarUsuario(@Param('id') id: number, @Body() updateDto: UserUpdateDto) {
+  async actualizarUsuario(
+    @Param('id') id: string,
+    @Body() updateDto: EdicionUsuario,
+  ) {
     return this.usersService.actualizarUsuario(Number(id), updateDto);
   }
 
   @Delete(':id')
-  @HttpCode(HttpStatus.OK)
-  async eliminarUsuario(@Param('id') id: number, @Request() req: any) {
-    if (Number(id) === req.user?.id) {
-      throw new ForbiddenException('No se puede eliminar su propio usuario');
-    }
-    return this.usersService.eliminarUsuario(Number(id));
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async eliminarUsuario(@Param('id') id: string, @Request() req: PeticionSesion) {
+    await this.usersService.eliminarUsuario(Number(id), req.user.id);
   }
 
-  @Put('roles')
-  @HttpCode(HttpStatus.OK)
-  async asignarRoles(@Request() req: any, @Body() rolIds: number[]) {
-    return this.usersService.asignarRoles(req.user.id, rolIds);
+  @Put(':id/roles')
+  async reemplazarRoles(
+    @Param('id') id: string,
+    @Body() body: AsignacionRoles,
+  ) {
+    return this.usersService.reemplazarRoles(Number(id), body.roles ?? []);
   }
 
-  @Post('roles/:rol_id')
-  @HttpCode(HttpStatus.OK)
-  async agregarRol(@Request() req: any, @Param('rol_id') rolId: number) {
-    return this.usersService.agregarRol(req.user.id, Number(rolId));
+  @Post(':id/roles/:rol_id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async agregarRol(
+    @Param('id') id: string,
+    @Param('rol_id') rolId: string,
+  ) {
+    await this.usersService.agregarRol(Number(id), Number(rolId));
   }
 
-  @Delete('roles/:rol_id')
-  @HttpCode(HttpStatus.OK)
-  async quitarRol(@Request() req: any, @Param('rol_id') rolId: number) {
-    return this.usersService.quitarRol(req.user.id, Number(rolId));
+  @Delete(':id/roles/:rol_id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async quitarRol(
+    @Param('id') id: string,
+    @Param('rol_id') rolId: string,
+  ) {
+    await this.usersService.quitarRol(Number(id), Number(rolId));
+  }
+
+  @Post(':id/restablecer-contrasena')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async restablecerContrasena(
+    @Param('id') id: string,
+    @Body() body: ContrasenaTemporal,
+  ) {
+    await this.usersService.restablecerContrasenaAdmin(
+      Number(id),
+      body.contrasena_temporal,
+    );
   }
 }

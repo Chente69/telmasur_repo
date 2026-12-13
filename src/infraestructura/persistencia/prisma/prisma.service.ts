@@ -11,16 +11,16 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const connectionString = process.env.DATABASE_URL ?? '';
     const pool = new Pool({ connectionString });
     const adapter = new PrismaPg(pool, { schema: 'admin_schema', disposeExternalPool: false });
-    super({ adapter } as any);
+    super({ adapter });
     this.pool = pool;
   }
 
   async onModuleInit(): Promise<void> {
-    await (this as any).$connect();
+    await this.$connect();
   }
 
   async onModuleDestroy(): Promise<void> {
-    await (this as any).$disconnect();
+    await this.$disconnect();
     await this.pool.end();
   }
 }

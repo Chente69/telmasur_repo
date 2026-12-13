@@ -6,7 +6,7 @@ import {
   HttpStatus,
   InternalServerErrorException,
 } from '@nestjs/common';
- import { FastifyReply, FastifyRequest } from 'fastify';
+import { FastifyRequest } from 'fastify';
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
   private readonly logger = new Logger(ProblemFilter.name);
@@ -31,12 +31,12 @@ export class ProblemFilter implements ExceptionFilter {
 
     // Log del error (sin datos sensibles)
     this.logger.error(
-      `${request.method} ${request.path} -> ${status}`,
+      `${request.method} ${request.url} -> ${status}`,
       exception instanceof Error ? exception.stack : String(exception),
     );
 
     // Responder siempre con application/problem+json
-    response.status(status).type('application/problem+json').json(problem);
+    response.status(status).type('application/problem+json').send(problem);
   }
 
   private buildProblem(status: number, req: FastifyRequest, exception: unknown): unknown {
@@ -47,7 +47,7 @@ export class ProblemFilter implements ExceptionFilter {
       title: this.tituloStatus(status),
       status,
       detail: detalle,
-      instance: `${req.protocol}://${req.headers.host}${req.path}`,
+      instance: `${req.protocol}://${req.headers.host}${req.url}`,
     };
   }
 

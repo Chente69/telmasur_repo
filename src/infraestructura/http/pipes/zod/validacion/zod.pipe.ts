@@ -1,11 +1,11 @@
 import type { ZodSchema } from 'zod';
-import { Injectable, ArgumentMetadata, PipeTransform, BadRequestException } from '@nestjs/common';
+import { Injectable, PipeTransform, BadRequestException } from '@nestjs/common';
 
 @Injectable()
 export class ZodValidationPipe implements PipeTransform {
   constructor(private schema: ZodSchema) {}
 
-  transform(value: unknown, metadata: ArgumentMetadata) {
+  transform(value: unknown) {
     const result = this.schema.safeParse(value);
 
     if (!result.success) {

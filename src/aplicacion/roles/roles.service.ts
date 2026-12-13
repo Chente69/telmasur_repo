@@ -6,12 +6,12 @@ export class RolesService {
   constructor(private prisma: PrismaService) {}
 
   async listarRoles() {
-    const roles = await (this.prisma as any).roles.findMany({
+    const roles = await this.prisma.roles.findMany({
       orderBy: { nombre: 'asc' },
     });
 
     return {
-      datos: roles.map((r: any) => ({
+      datos: roles.map((r) => ({
         id: r.id,
         nombre: r.nombre,
         descripcion: r.descripcion,
@@ -24,7 +24,7 @@ export class RolesService {
   async crearRol(nombre: string, descripcion?: string) {
     const nombreNormalizado = nombre.toUpperCase().trim();
 
-    const rolExistente = await (this.prisma as any).roles.findFirst({
+    const rolExistente = await this.prisma.roles.findFirst({
       where: { nombre: nombreNormalizado },
     });
 
@@ -35,7 +35,7 @@ export class RolesService {
       throw new ConflictException(`Ya existe un rol con el nombre ${nombreNormalizado}`);
     }
 
-    const rol = await (this.prisma as any).roles.create({
+    const rol = await this.prisma.roles.create({
       data: {
         nombre: nombreNormalizado,
         descripcion: descripcion?.trim() ?? null,
@@ -46,13 +46,13 @@ export class RolesService {
   }
 
   async consultarRol(id: number) {
-    const rol = await (this.prisma as any).roles.findFirst({ where: { id } });
+    const rol = await this.prisma.roles.findFirst({ where: { id } });
     if (!rol) throw new NotFoundException(`Rol con ID ${id} no encontrado`);
     return rol;
   }
 
   async editarRol(id: number, nombre: string, descripcion: string) {
-    const rolExistente = await (this.prisma as any).roles.findFirst({ where: { id } });
+    const rolExistente = await this.prisma.roles.findFirst({ where: { id } });
     if (!rolExistente) throw new NotFoundException(`Rol con ID ${id} no encontrado`);
 
     if (rolExistente.nombre === 'ADMIN' && nombre.toUpperCase() !== 'ADMIN') {
@@ -60,7 +60,7 @@ export class RolesService {
     }
 
     if (nombre.toUpperCase() !== rolExistente.nombre) {
-      const duplicado = await (this.prisma as any).roles.findFirst({
+      const duplicado = await this.prisma.roles.findFirst({
         where: { nombre: nombre.toUpperCase(), NOT: { id } },
       });
       if (duplicado) {
@@ -68,27 +68,28 @@ export class RolesService {
       }
     }
 
-    return (this.prisma as any).roles.update({
+    return this.prisma.roles.update({
       where: { id },
       data: {
         nombre: nombre.toUpperCase().trim(),
         descripcion: descripcion?.trim() ?? null,
+        actualizado_en: new Date(),
       },
     });
   }
 
   async eliminarRol(id: number) {
-    const rolExistente = await (this.prisma as any).roles.findFirst({ where: { id } });
+    const rolExistente = await this.prisma.roles.findFirst({ where: { id } });
     if (!rolExistente) throw new NotFoundException(`Rol con ID ${id} no encontrado`);
 
-    const tieneUsuarios = await (this.prisma as any).roles_usuario.count({ where: { role_id: id } });
+    const tieneUsuarios = await this.prisma.roles_usuario.count({ where: { role_id: id } });
     if (tieneUsuarios > 0) {
       throw new ConflictException(
         `No se puede eliminar el rol ${rolExistente.nombre} porque tiene ${tieneUsuarios} usuario(s) asignado(s)`,
       );
     }
 
-    await (this.prisma as any).roles.delete({ where: { id } });
+    await this.prisma.roles.delete({ where: { id } });
     return { mensaje: `Rol ${rolExistente.nombre} eliminado exitosamente` };
   }
 }
