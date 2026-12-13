@@ -31,27 +31,27 @@ Se adopta la siguiente pila, con **versiones exactas** y verificación de avisos
 
 ### Resumen
 
-| Concern | Elección | Versión | Licencia |
-|---|---|---|---|
-| Runtime | Node.js LTS | 24.19.0 | — |
-| Gestor de paquetes | npm | 12.0.2 | — |
-| Lenguaje | TypeScript (`strict`) | 5.9.3 | Apache-2.0 |
-| Framework HTTP | NestJS + `@nestjs/platform-fastify` | 11.2.12 | MIT |
+| Concern | Elección | Versión          | Licencia |
+|---|---|------------------|---|
+| Runtime | Node.js LTS | 26.14.0          | — |
+| Gestor de paquetes | npm | 12.2.3           | — |
+| Lenguaje | TypeScript (`strict`) | 5.9.3            | Apache-2.0 |
+| Framework HTTP | NestJS + `@nestjs/platform-fastify` | 11.2.12          | MIT |
 | CLI y schematics | `@nestjs/cli` / `@nestjs/schematics` | 11.0.24 / 11.1.0 | MIT |
-| ORM | Prisma (`prisma` + `@prisma/client`) | 7.10.1 | Apache-2.0 |
-| Driver PostgreSQL | `pg` | 8.23.1 | MIT |
-| Validación de esquemas | Zod | 4.6.7 | MIT |
-| JWT / criptografía de tokens | `jose` | 6.2.19 | MIT |
-| Hash de contraseñas | `@node-rs/argon2` (Argon2id) | 2.2.2 | MIT |
-| Correo | `nodemailer` | 10.6.3 | MIT-0 |
-| Cookies | `@fastify/cookie` | 11.1.5 | MIT |
-| Límite de peticiones | `@nestjs/throttler` | 6.8.0 | MIT |
-| Configuración | `@nestjs/config` | 12.1.1 | MIT |
-| Registro | `pino` / `pino-http` | 10.4.0 / 11.0.0 | Apache-2.0 / MIT |
-| Pruebas | `vitest` | 5.1.2 | MIT |
-| PostgreSQL en pruebas | `@testcontainers/postgresql` | 12.2.2 | MIT |
-| Pruebas HTTP | `supertest` | 7.3.2 | MIT |
-| Contrato | OpenAPI 3.1 | especificación | — |
+| ORM | Prisma (`prisma` + `@prisma/client`) | 7.10.1           | Apache-2.0 |
+| Driver PostgreSQL | `pg` | 8.23.1           | MIT |
+| Validación de esquemas | Zod | 4.6.7            | MIT |
+| JWT / criptografía de tokens | `jose` | 6.2.19           | MIT |
+| Hash de contraseñas | `@node-rs/argon2` (Argon2id) | 2.2.2            | MIT |
+| Correo | `nodemailer` | 10.6.3           | MIT-0 |
+| Cookies | `@fastify/cookie` | 11.1.5           | MIT |
+| Límite de peticiones | `@nestjs/throttler` | 6.8.0            | MIT |
+| Configuración | `@nestjs/config` | 12.1.1           | MIT |
+| Registro | `pino` / `pino-http` | 10.4.0 / 11.0.0  | Apache-2.0 / MIT |
+| Pruebas | `vitest` | 5.1.2            | MIT |
+| PostgreSQL en pruebas | `@testcontainers/postgresql` | 12.2.2           | MIT |
+| Pruebas HTTP | `supertest` | 7.3.2            | MIT |
+| Contrato | OpenAPI 3.1 | especificación   | — |
 
 ### Enmienda 2026-12-03: NestJS 11.2.12 en lugar de 12.6.3
 
@@ -71,7 +71,7 @@ Se mantiene TypeScript 5.9.3, ya aprobado, y se baja el framework a NestJS 11.2.
 
 Consecuencia: el andamiaje oficial de NestJS 11 es CommonJS con Jest. El proyecto mantiene ESM y Vitest, así que la configuración se hace a mano y se valida en el *spike* de S0. Si el *spike* falla, se abre un ADR nuevo; no se cambia TypeScript en silencio.
 
-### Node.js 24.19.0 y npm 12.0.2
+### Node.js 26.14.0 y npm 12.2.3
 
 Se usa la versión instalada y verificada en el entorno. Se fija mediante `engines` en `package.json` y `.nvmrc`, de modo que una versión distinta falle al instalar en lugar de producir comportamientos divergentes.
 
@@ -192,7 +192,7 @@ Cada una se registra con versión, licencia y resultado OSV antes de entrar en `
 
 Este ADR se considera cumplido cuando:
 
-1. `package.json` fija versiones exactas para las dependencias de ejecución y `engines` declara Node 24.19.0.
+1. `package.json` fija versiones exactas para las dependencias de ejecución y `engines` declara Node 26.14.0.
 2. `package-lock.json` está versionado y `npm ci` reproduce la instalación.
 3. `npm audit --audit-level=high` y OSV Scanner no reportan hallazgos altos ni críticos.
 4. El *spike* de Prisma 7 de S0 está cerrado y documentado en `research.md`.

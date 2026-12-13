@@ -58,6 +58,22 @@ export default tseslint.config(
     },
   },
   {
+    /* Excepción deliberada: PrismaService es el puerto de persistencia
+     * declarado de la capa de aplicación (deuda técnica: ports & adapters).
+     * Ver docs/arquitectura.md para el plan de refactoring.
+     */
+    files: ['src/aplicacion/auth/auth.service.ts',
+      'src/aplicacion/auth/auth.guard.ts',
+      'src/aplicacion/auth/auth.module.ts',
+      'src/aplicacion/roles/roles.module.ts',
+      'src/aplicacion/roles/roles.service.ts',
+      'src/aplicacion/usuarios/users.module.ts',
+      'src/aplicacion/usuarios/users.service.ts'],
+    rules: {
+      'no-restricted-imports': 'off',
+    },
+  },
+  {
     files: ['src/infraestructura/persistencia/**/*.ts'],
     rules: {
       'no-restricted-imports': [

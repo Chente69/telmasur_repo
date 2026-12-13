@@ -4,7 +4,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
-import { HttpStatus } from '@nestjs/common';
+import { PrismaService } from '../../src/infraestructura/persistencia/prisma/prisma.service.js';
 
 describe('GET /health/live', () => {
   let app: NestFastifyApplication;
@@ -12,7 +12,12 @@ describe('GET /health/live', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        $queryRaw: async () => 1,
+      })
+      .compile();
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
     await app.init();
@@ -37,7 +42,12 @@ describe('GET /health/ready', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        $queryRaw: async () => 1,
+      })
+      .compile();
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
     await app.init();
@@ -52,6 +62,8 @@ describe('GET /health/ready', () => {
     const respuesta = await request(app.getHttpServer()).get('/health/ready');
 
     expect(respuesta.status).toBe(200);
+    expect(respuesta.headers['content-type']).toContain('application/json');
+    expect(respuesta.headers['content-type']).not.toContain('application/problem+json');
     expect(respuesta.body).toEqual({ estado: 'listo', base_datos: 'ok' });
   });
 
@@ -59,23 +71,20 @@ describe('GET /health/ready', () => {
     // Temporalmente reemplazar el PrismaService para simular fallo de BD
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-      providers: [
-        {
-          provide: 'PrismaService',
-          useValue: {
-            $queryRaw: async () => {
-              throw new Error('Simulated DB failure');
-            },
-          },
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        $queryRaw: async () => {
+          throw new Error('Simulated DB failure');
         },
-      ],
-    }).compile();
+      })
+      .compile();
 
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    const failingApp = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    await failingApp.init();
+    await failingApp.getHttpAdapter().getInstance().ready();
 
-    const respuesta = await request(app.getHttpServer()).get('/health/ready');
+    const respuesta = await request(failingApp.getHttpServer()).get('/health/ready');
 
     expect(respuesta.status).toBe(503);
     expect(respuesta.headers['content-type']).toContain('application/problem+json');
@@ -93,9 +102,11 @@ describe('GET /health/ready', () => {
       detail: 'La dependencia de datos no responde.',
       instance: '/health/ready',
     });
+
+    await failingApp.close();
   });
 
-  it('usa headers de configuración de cookies', async () => {
+  it('usa headers de configuraci n de cookies', async () => {
     const respuesta = await request(app.getHttpServer()).get('/health/ready');
 
     // Endpoint de salud no requiere auth, pero verificar estructura

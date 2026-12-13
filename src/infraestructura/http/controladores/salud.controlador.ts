@@ -1,5 +1,6 @@
-import { Controller, Get, HttpCode, HttpStatus } from '@nestjs/common';
-import { PrismaService } from '../../infraestructura/persistencia/prisma/prisma.service';
+import { Controller, Get, HttpCode, HttpStatus, Res } from '@nestjs/common';
+import type { FastifyReply } from 'fastify';
+import { PrismaService } from '../../persistencia/prisma/prisma.service.js';
 
 @Controller('health')
 export class SaludControlador {
@@ -12,22 +13,20 @@ export class SaludControlador {
   }
 
   @Get('ready')
-  @HttpCode(HttpStatus.OK)
-  async listo(): { estado: string; base_datos: string } {
+  async listo(@Res({ passthrough: true }) res: FastifyReply): Promise<{ estado: string; base_datos: string } | Record<string, unknown>> {
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      await this.prisma.$queryRaw<number>`SELECT 1`;
       return { estado: 'listo', base_datos: 'ok' };
     } catch {
-      throw new HttpException(
-        {
-          type: 'https://telmasur.example/problemas/servicio-no-disponible',
-          title: 'Servicio no disponible',
-          status: HttpStatus.SERVICE_UNAVAILABLE,
-          detail: 'La dependencia de datos no responde.',
-          instance: '/health/ready',
-        },
-        HttpStatus.SERVICE_UNAVAILABLE,
-      );
+      res.status(HttpStatus.SERVICE_UNAVAILABLE);
+      res.header('Content-Type', 'application/problem+json');
+      return {
+        type: 'https://telmasur.example/problemas/servicio-no-disponible',
+        title: 'Servicio no disponible',
+        status: HttpStatus.SERVICE_UNAVAILABLE,
+        detail: 'La dependencia de datos no responde.',
+        instance: '/health/ready',
+      };
     }
   }
 }

@@ -1,7 +1,4 @@
-// spike: tsc isolatedModules const-enum conflict with @node-rs/argon2
-//        se trabaja con runtime; en producción se usará la firma oficial.
-// @ts-nocheck
-import { hash, Algorithm } from '@node-rs/argon2';
+import { hash, type Options } from '@node-rs/argon2';
 import type { PrismaClient } from '../generado/client.js';
 import {
   validarContrasena,
@@ -10,14 +7,19 @@ import {
 
 export const NOMBRE_ROL_ADMIN = 'ADMIN';
 
-/** Parámetros de Argon2id fijos por la política (spec.md §10). */
+/**
+ * Parámetros de Argon2id fijos por la política (spec.md §10).
+ *
+ * @node-rs/argon2 declara Algorithm como const enum y isolatedModules prohíbe
+ * usarlo como valor en runtime. Argon2id corresponde al valor 2.
+ */
 const PARAMETROS_ARGON2ID = {
-  algorithm: Algorithm.Argon2id,
+  algorithm: 2 as NonNullable<Options['algorithm']>,
   memoryCost: 19 * 1024,
   timeCost: 2,
   parallelism: 1,
   outputLen: 32,
-} as const;
+} as const satisfies Options;
 
 const LONGITUD_MAXIMA_NOMBRE = 20;
 const FORMATO_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -42,16 +44,15 @@ export interface ResultadoSemillaAdministrador {
   rolCreado: boolean;
 }
 
-const VARIABLES_REQUERIDAS = [
-  'ADMIN_CORREO',
-  'ADMIN_CONTRASENA',
-  'ADMIN_PRIMER_NOMBRE',
-  'ADMIN_PRIMER_APELLIDO',
-] as const;
+type VariableAdministrador =
+  | 'ADMIN_CORREO'
+  | 'ADMIN_CONTRASENA'
+  | 'ADMIN_PRIMER_NOMBRE'
+  | 'ADMIN_PRIMER_APELLIDO';
 
 function leerVariable(
   entorno: NodeJS.ProcessEnv,
-  nombre: (typeof VARIABLES_REQUERIDAS)[number],
+  nombre: VariableAdministrador,
 ): string {
   const valor = entorno[nombre]?.trim();
   if (!valor) {

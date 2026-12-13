@@ -1,0 +1,35 @@
+version: "3.9"
+
+services:
+  # --- PostgreSQL 18 ---
+  db:
+    image: postgres:18-alpine
+    container_name: adminusuarios-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: telmasur
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: adminpwd
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- Mailpit para correo local ---
+  # Mailpit se instala manualmente o se configura después del despliegue.
+  # Ver quickstart.md para instrucciones.
+  # mailpit:
+  #   image: axilla/mailpit:latest
+  #   container_name: adminusuarios-mailpit
+  #   restart: unless-stopped
+  #   ports:
+  #     - "1080:1080"   # Interfaz web
+  #     - "1025:1025"   # SMTP endpoint (compatible con nodemailer)
+
+volumes:
+  pg_data:

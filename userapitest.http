@@ -1,0 +1,75 @@
+### AdminUsuarios API - Test de Endpoints de Usuarios y Sesión
+
+@baseUrl = http://localhost:3000
+@adminEmail = admin@test.com
+@adminPassword = admin123
+@accessToken = ""
+@refreshToken = ""
+
+### 0. Health checks (S2 - RFC 9457)
+GET {{baseUrl}}/health/live
+### Ver: 200 OK, X-Request-Id presente
+
+GET {{baseUrl}}/health/ready
+### Ver: 200 OK (o 503 si BD caída)
+
+### 1. Auth - Login (S3 - JWT rotation)
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+### Ver: 200 OK → guardar accessToken y refreshToken de la respuesta
+
+### 2. Auth - Refresh (S3 - familia-based revocation)
+POST {{baseUrl}}/api/v1/auth/refresh
+Content-Type: application/json
+Authorization: Bearer {{refreshToken}}
+
+### Ver: 200 OK → nuevo accessToken, refreshToken rotado
+
+### 3. Auth - Logout (S3 - bloqueo)
+POST {{baseUrl}}/api/v1/auth/logout
+Authorization: Bearer {{accessToken}}
+
+### Ver: 204 No Content, cookies limpiadas
+
+### 4. Auth - Perfil (S4 - 403 si debe_cambiar_contrasena)
+GET {{baseUrl}}/api/v1/auth/perfil
+Authorization: Bearer {{accessToken}}
+
+### Ver: 200 OK → {id, email, role, debe_cambiar_contrasena}
+
+### 5. Auth - Cambiar contraseña (S4)
+PUT {{baseUrl}}/api/v1/auth/cambiar-contrasena
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "oldPassword": "{{adminPassword}}",
+  "newPassword": "nuevoPass789"
+}
+
+### Ver: 200 OK
+
+### 6. Usuarios - Listar (S5 - Solo ADMIN)
+### Primero deberás tener role ADMIN en el token
+GET {{baseUrl}}/api/v1/usuarios
+Authorization: Bearer {{accessToken}}
+
+### Ver: 200 OK → array usuarios
+
+### 7. Usuarios - Obtener uno (S5)
+### Reemplaza {id} con un ID de usuario existente
+GET {{baseUrl}}/api/v1/usuarios/1
+Authorization: Bearer {{accessToken}}
+
+### Ver: 200 OK → objeto usuario
+
+### 8. Roles - Catálogo (S6 - ADMIN)
+GET {{baseUrl}}/api/v1/roles
+Authorization: Bearer {{accessToken}}
+
+### Ver: 200 OK → array roles

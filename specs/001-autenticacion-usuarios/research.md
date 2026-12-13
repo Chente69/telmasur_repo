@@ -139,7 +139,7 @@ Diferencias admitidas y documentadas en la prueba: Zod emite `additionalProperti
 
 ### DT-15 — Contenedor y despliegue
 
-- **Decisión**: `Dockerfile` multietapa sobre `node:24.19.0-bookworm-slim`, usuario no root, `npm ci` reproducible, cliente Prisma generado en la etapa de construcción. `docker-compose` local con PostgreSQL 18 y Mailpit. El arranque ejecuta `prisma migrate deploy` antes de levantar la aplicación. TLS y CORS quedan en el proxy y en la configuración.
+- **Decisión**: `Dockerfile` multietapa sobre `node:26.14.0-bookworm-slim`, usuario no root, `npm ci` reproducible, cliente Prisma generado en la etapa de construcción. `docker-compose` local con PostgreSQL 18 y Mailpit. El arranque ejecuta `prisma migrate deploy` antes de levantar la aplicación. TLS y CORS quedan en el proxy y en la configuración.
 - **Motivo**: `PA-05 = A`; una imagen portable no ata el proyecto a una plataforma.
 - **Verificación**: `quickstart.md` desde un clon limpio; el contenedor arranca sin depender del correo y `/health/ready` responde.
 

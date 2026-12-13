@@ -1,0 +1,43 @@
+### AdminUsuarios API - Test de Sesión y Observabilidad
+
+@baseUrl = http://localhost:3000
+@accessToken = ""
+@refreshToken = ""
+@requestId = ""
+
+### 1. Probar throttle (S7 - 10/min → 11.º → 429)
+### Realizar 12 requests seguidos al mismo endpoint
+### Los primeros 10 → 200, 11.º → 429 con Retry-After
+
+GET {{baseUrl}}/api/v1/auth/perfil
+Authorization: Bearer {{accessToken}}
+
+### Verifica: first 10 → 200, 11.º → 429 Retry-After
+
+### 2. Health ready dependiendo de BD
+GET {{baseUrl}}/health/ready
+### Ver: 200 OK o 503
+
+### 3. Ver X-Request-Id en todas las respuestas
+### El header debe estar presente en cada respuesta
+
+### 4. Probar error RFC 9457
+### Intentar endpoint inexistente o con métodos wrong
+
+GET {{baseUrl}}/api/v1/inexistente
+### Ver: 404 con body problem+json:
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "Route not found",
+  "instance": "{{baseUrl}}/api/v1/inexistente"
+}
+
+### 5. Probar 403 por role insuficiente
+### Usa un token de usuario normal (no ADMIN) en endpoint de admin
+
+GET {{baseUrl}}/api/v1/usuarios
+Authorization: Bearer <token-de-usuario-normal>
+
+### Ver: 403 Forbidden con problema RFC 9457
